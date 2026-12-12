@@ -75,6 +75,8 @@ jobs:
               with open(path, "r", encoding="utf-8") as f:
                   code = f.read()
 
+              code = re.sub(r'(?:context\??\.|this\.)?getPreferences\(\)', 'requireContext().getPreferences()', code)
+
               if "fun showAppIconDialog" not in code:
                   idx = code.rfind("}")
                   dialog_code = """
@@ -114,8 +116,8 @@ jobs:
               }
           """
                   code = code[:idx] + dialog_code + "\n}"
-                  with open(path, "w", encoding="utf-8") as f:
-                      f.write(code)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(code)
           EOF
 
           chmod +x gradlew
