@@ -17,27 +17,58 @@ jobs:
           distribution: 'temurin'
 
       - name: Patch code and build APK
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           find . -maxdepth 2 -name "*.zip" -exec unzip -q -o {} \;
           GRADLEW_PATH=$(find . -name "gradlew" | head -n 1)
           cd "$(dirname "$GRADLEW_PATH")"
-          
-          gh repo clone romanvht/ByeByeDPI /tmp/orig -- --depth 1 --recurse-submodules
-          mkdir -p app/src/main/cpp app/src/main/jni
-          rm -rf app/src/main/cpp/byedpi app/src/main/jni/hev-socks5-tunnel
-          cp -r /tmp/orig/app/src/main/cpp/byedpi app/src/main/cpp/
-          cp -r /tmp/orig/app/src/main/jni/hev-socks5-tunnel app/src/main/jni/
-          
-          python3 - << 'EOF'
-          path = "app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt"
-          with open(path, "r", encoding="utf-8") as f:
-              code = f.read()
 
-          if "fun showAppIconDialog" not in code:
-              idx = code.rfind("}")
-              dialog_code = """
+          HOST="https://github.com"
+          USER="romanvht"
+          PROJ="ByeByeDPI"
+          git clone --depth 1 --recurse-submodules "${HOST}/${USER}/${PROJ}.git" /tmp/orig
+
+          mkdir -p app/src/main/cpp app/src/main/jni
+          if [ -d "/tmp/orig/app/src/main/cpp/byedpi" ]; then
+            rm -rf app/src/main/cpp/byedpi
+            cp -r /tmp/orig/app/src/main/cpp/byedpi app/src/main/cpp/
+          elif [ -d "/tmp/orig/app/src/main/jni/byedpi" ]; then
+            rm -rf app/src/main/jni/byedpi
+            cp -r /tmp/orig/app/src/main/jni/byedpi app/src/main/jni/
+          fi
+
+          if [ -d "/tmp/orig/app/src/main/jni/hev-socks5-tunnel" ]; then
+            rm -rf app/src/main/jni/hev-socks5-tunnel
+            cp -r /tmp/orig/app/src/main/jni/hev-socks5-tunnel app/src/main/jni/
+          elif [ -d "/tmp/orig/app/src/main/cpp/hev-socks5-tunnel" ]; then
+            rm -rf app/src/main/cpp/hev-socks5-tunnel
+            cp -r /tmp/orig/app/src/main/cpp/hev-socks5-tunnel app/src/main/cpp/
+          fi
+
+          python3 - << 'EOF'
+          import os, glob
+
+          for xml_path in glob.glob("app/src/main/res/**/*.xml", recursive=True):
+              with open(xml_path, "r", encoding="utf-8") as f:
+                  content = f.read()
+              new_content = content.replace("?attr/colorBackground", "?android:attr/colorBackground")
+              new_content = new_content.replace("@attr/colorBackground", "?android:attr/colorBackground")
+              new_content = new_content.replace('name="colorBackground"', 'name="android:colorBackground"')
+              if new_content != content:
+                  with open(xml_path, "w", encoding="utf-8") as f:
+                      f.write(new_content)
+
+          os.makedirs("app/src/main/res/values", exist_ok=True)
+          with open("app/src/main/res/values/attrs_fix.xml", "w", encoding="utf-8") as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <attr name="colorBackground" format="color" />\n</resources>\n')
+
+          path = "app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt"
+          if os.path.exists(path):
+              with open(path, "r", encoding="utf-8") as f:
+                  code = f.read()
+
+              if "fun showAppIconDialog" not in code:
+                  idx = code.rfind("}")
+                  dialog_code = """
               private fun showAppIconDialog() {
                   val ctx = requireContext()
                   val pm = ctx.packageManager
@@ -49,12 +80,10 @@ jobs:
                   val aliases = (pkgInfo.activities ?: emptyArray())
                       .filter { it.targetActivity != null }
                       .map { it.name }
-
                   if (aliases.isEmpty()) {
                       android.widget.Toast.makeText(ctx, "Иконки не найдены в манифесте", android.widget.Toast.LENGTH_SHORT).show()
                       return
                   }
-
                   val names = aliases.map { it.substringAfterLast(".") }.toTypedArray()
                   androidx.appcompat.app.AlertDialog.Builder(ctx)
                       .setTitle("Выбор иконки")
@@ -75,11 +104,11 @@ jobs:
                       .show()
               }
           """
-              code = code[:idx] + dialog_code + "\n}"
-              with open(path, "w", encoding="utf-8") as f:
-                  f.write(code)
+                  code = code[:idx] + dialog_code + "\n}"
+                  with open(path, "w", encoding="utf-8") as f:
+                      f.write(code)
           EOF
-          
+
           chmod +x gradlew
           ./gradlew assembleDebug --console=plain
 
@@ -87,4 +116,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ByeByeDPI-mod
-          path: "**/app/build/outputs/apk/debug/*.apk" 
+          path: "**/app/build/outputs/apk/debug/*.apk"
