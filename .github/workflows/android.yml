@@ -53,6 +53,7 @@ jobs:
               new_content = content.replace("?attr/colorBackground", "?android:attr/colorBackground")
               new_content = new_content.replace("@attr/colorBackground", "?android:attr/colorBackground")
               new_content = new_content.replace('name="colorBackground"', 'name="android:colorBackground"')
+              new_content = re.sub(r'\s*app:itemActiveIndicatorEnabled="[^"]*"', '', new_content)
               if new_content != content:
                   with open(xml_path, "w", encoding="utf-8") as f:
                       f.write(new_content)
