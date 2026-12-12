@@ -1,0 +1,90 @@
+name: Build Mod APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Patch code and build APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          find . -maxdepth 2 -name "*.zip" -exec unzip -q -o {} \;
+          GRADLEW_PATH=$(find . -name "gradlew" | head -n 1)
+          cd "$(dirname "$GRADLEW_PATH")"
+          
+          gh repo clone romanvht/ByeByeDPI /tmp/orig -- --depth 1 --recurse-submodules
+          mkdir -p app/src/main/cpp app/src/main/jni
+          rm -rf app/src/main/cpp/byedpi app/src/main/jni/hev-socks5-tunnel
+          cp -r /tmp/orig/app/src/main/cpp/byedpi app/src/main/cpp/
+          cp -r /tmp/orig/app/src/main/jni/hev-socks5-tunnel app/src/main/jni/
+          
+          python3 - << 'EOF'
+          path = "app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt"
+          with open(path, "r", encoding="utf-8") as f:
+              code = f.read()
+
+          if "fun showAppIconDialog" not in code:
+              idx = code.rfind("}")
+              dialog_code = """
+              private fun showAppIconDialog() {
+                  val ctx = requireContext()
+                  val pm = ctx.packageManager
+                  val pkg = ctx.packageName
+                  val pkgInfo = pm.getPackageInfo(
+                      pkg,
+                      android.content.pm.PackageManager.GET_ACTIVITIES or android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS
+                  )
+                  val aliases = (pkgInfo.activities ?: emptyArray())
+                      .filter { it.targetActivity != null }
+                      .map { it.name }
+
+                  if (aliases.isEmpty()) {
+                      android.widget.Toast.makeText(ctx, "Иконки не найдены в манифесте", android.widget.Toast.LENGTH_SHORT).show()
+                      return
+                  }
+
+                  val names = aliases.map { it.substringAfterLast(".") }.toTypedArray()
+                  androidx.appcompat.app.AlertDialog.Builder(ctx)
+                      .setTitle("Выбор иконки")
+                      .setItems(names) { _, which ->
+                          aliases.forEachIndexed { i, alias ->
+                              val state = if (i == which) {
+                                  android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                              } else {
+                                  android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                              }
+                              pm.setComponentEnabledSetting(
+                                  android.content.ComponentName(pkg, alias),
+                                  state,
+                                  android.content.pm.PackageManager.DONT_KILL_APP
+                              )
+                          }
+                      }
+                      .show()
+              }
+          """
+              code = code[:idx] + dialog_code + "\n}"
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(code)
+          EOF
+          
+          chmod +x gradlew
+          ./gradlew assembleDebug --console=plain
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ByeByeDPI-mod
+          path: "**/app/build/outputs/apk/debug/*.apk" 
