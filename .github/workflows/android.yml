@@ -61,6 +61,14 @@ jobs:
           with open("app/src/main/res/values/attrs_fix.xml", "w", encoding="utf-8") as f:
               f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <attr name="colorBackground" format="color" />\n</resources>\n')
 
+          main_act_path = "app/src/main/java/io/github/romanvht/byedpi/activities/MainActivity.kt"
+          if os.path.exists(main_act_path):
+              with open(main_act_path, "r", encoding="utf-8") as f:
+                  act_code = f.read()
+              act_code = act_code.replace("R.attr.colorPrimary", "com.google.android.material.R.attr.colorPrimary")
+              with open(main_act_path, "w", encoding="utf-8") as f:
+                  f.write(act_code)
+
           path = "app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt"
           if os.path.exists(path):
               with open(path, "r", encoding="utf-8") as f:
