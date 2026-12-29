@@ -45,13 +45,14 @@ jobs:
           cd "$APP_DIR"
           chmod +x gradlew
 
+          GH_HOST="https://github.com"
           if [ ! -f "app/src/main/cpp/byedpi/error.h" ]; then
             rm -rf app/src/main/cpp/byedpi
-            git clone --depth 1 https://github.com app/src/main/cpp/byedpi
+            git clone --depth 1 "${GH_HOST}/hufrea/byedpi.git" app/src/main/cpp/byedpi
           fi
           if [ ! -f "app/src/main/jni/hev-socks5-tunnel/Makefile" ]; then
             rm -rf app/src/main/jni/hev-socks5-tunnel
-            git clone --depth 1 --recursive https://github.com app/src/main/jni/hev-socks5-tunnel
+            git clone --depth 1 --recursive "${GH_HOST}/heiher/hev-socks5-tunnel.git" app/src/main/jni/hev-socks5-tunnel
           fi
 
           python3 - << 'EOF'
@@ -83,8 +84,6 @@ jobs:
           if ! ./gradlew assembleDebug --stacktrace > build.log 2>&1; then
             echo "=== ОШИБКИ СБОРКИ ==="
             grep -E "e: |error:|fatal error:" build.log | head -n 30 || true
-            echo "=== СТРОКИ 285-315 MainSettingsFragment.kt ==="
-            nl -ba app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt | sed -n '285,315p' || true
             exit 1
           fi
 
