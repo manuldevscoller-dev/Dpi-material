@@ -33,7 +33,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Fix MainSettingsFragment.kt & Build APK
+      - name: Fix Issues & Build APK
         run: |
           set -o pipefail
           GRADLEW=$(find . -name "gradlew" | head -n 1)
@@ -49,6 +49,7 @@ jobs:
           from pathlib import Path
           import re
 
+          # 1. Правка MainSettingsFragment.kt
           target = Path("app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt")
           if target.exists():
               text = target.read_text(encoding="utf-8")
@@ -58,13 +59,19 @@ jobs:
               text = re.sub(r'MaterialAlertDialogBuilder\(\s*context\s*\)', 'MaterialAlertDialogBuilder(requireContext())', text)
               text = re.sub(r'(?<!\.)\bpackageManager\b', 'requireContext().packageManager', text)
               text = re.sub(r'(?<!\.)\bpackageName\b', 'requireContext().packageName', text)
+              text = text.replace('$requireContext().packageName', '${requireContext().packageName}')
               target.write_text(text, encoding="utf-8")
+
+          # 2. Правка attr/colorBackground -> android:colorBackground в res/values
+          for xml_file in Path("app/src/main/res").rglob("*.xml"):
+              content = xml_file.read_text(encoding="utf-8")
+              if 'name="colorBackground"' in content:
+                  content = content.replace('name="colorBackground"', 'name="android:colorBackground"')
+                  xml_file.write_text(content, encoding="utf-8")
           EOF
 
           if ! ./gradlew assembleDebug --stacktrace > build.log 2>&1; then
-            echo "=== ФРАГМЕНТ MainSettingsFragment.kt (275-317) ==="
-            nl -ba app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt | sed -n '275,317p' || true
-            echo "=== ОШИБКИ КОМПИЛЯЦИИ ==="
+            echo "=== ОШИБКИ СБОРКИ ==="
             grep -E "e: |error:" build.log | head -n 30 || true
             exit 1
           fi
