@@ -45,7 +45,6 @@ jobs:
           cd "$APP_DIR"
           chmod +x gradlew
 
-          # 1. Докачиваем C/C++ сабмодули, которых нет в ZIP-архиве
           if [ ! -f "app/src/main/cpp/byedpi/error.h" ]; then
             rm -rf app/src/main/cpp/byedpi
             git clone --depth 1 https://github.com app/src/main/cpp/byedpi
@@ -55,7 +54,6 @@ jobs:
             git clone --depth 1 --recursive https://github.com app/src/main/jni/hev-socks5-tunnel
           fi
 
-          # 2. Аккуратная правка MainSettingsFragment.kt и XML-ресурсов
           python3 - << 'EOF'
           from pathlib import Path
           import re
@@ -67,7 +65,6 @@ jobs:
                   text = text.replace("import android.os.Bundle", "import android.os.Bundle\nimport androidx.core.content.edit")
               text = re.sub(r'AlertDialog\.Builder\(\s*context\s*\)', 'AlertDialog.Builder(requireContext())', text)
               text = re.sub(r'MaterialAlertDialogBuilder\(\s*context\s*\)', 'MaterialAlertDialogBuilder(requireContext())', text)
-              # Заменяем только если перед packageManager/packageName не стоит val/var/точка
               text = re.sub(r'(?<![.\w])\b(?!val\s+|var\s+)packageManager\b', 'requireContext().packageManager', text)
               text = re.sub(r'(?<![.\w])\b(?!val\s+|var\s+)packageName\b', 'requireContext().packageName', text)
               text = text.replace('$requireContext().packageName', '${requireContext().packageName}')
