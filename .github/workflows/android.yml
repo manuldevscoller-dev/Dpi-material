@@ -1,130 +1,60 @@
-name: Build Mod APK
+name: Build Android APK
 
 on:
+  push:
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
         with:
-          java-version: '17'
-          distribution: 'temurin'
+          submodules: recursive
 
-      - name: Patch code and build APK
+      - name: Unpack ZIP if present
         run: |
           find . -maxdepth 2 -name "*.zip" -exec unzip -q -o {} \;
-          GRADLEW_PATH=$(find . -name "gradlew" | head -n 1)
-          cd "$(dirname "$GRADLEW_PATH")"
 
-          HOST="https://github.com"
-          USER="romanvht"
-          PROJ="ByeByeDPI"
-          git clone --depth 1 --recurse-submodules "${HOST}/${USER}/${PROJ}.git" /tmp/orig
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
 
-          mkdir -p app/src/main/cpp app/src/main/jni
-          if [ -d "/tmp/orig/app/src/main/cpp/byedpi" ]; then
-            rm -rf app/src/main/cpp/byedpi
-            cp -r /tmp/orig/app/src/main/cpp/byedpi app/src/main/cpp/
-          elif [ -d "/tmp/orig/app/src/main/jni/byedpi" ]; then
-            rm -rf app/src/main/jni/byedpi
-            cp -r /tmp/orig/app/src/main/jni/byedpi app/src/main/jni/
+      - name: Setup Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r26d
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        run: |
+          set -o pipefail
+          GRADLEW=$(find . -name "gradlew" | head -n 1)
+          if [ -z "$GRADLEW" ]; then
+            echo "Error: gradlew not found!"
+            exit 1
           fi
-
-          if [ -d "/tmp/orig/app/src/main/jni/hev-socks5-tunnel" ]; then
-            rm -rf app/src/main/jni/hev-socks5-tunnel
-            cp -r /tmp/orig/app/src/main/jni/hev-socks5-tunnel app/src/main/jni/
-          elif [ -d "/tmp/orig/app/src/main/cpp/hev-socks5-tunnel" ]; then
-            rm -rf app/src/main/cpp/hev-socks5-tunnel
-            cp -r /tmp/orig/app/src/main/cpp/hev-socks5-tunnel app/src/main/cpp/
-          fi
-
-          python3 - << 'EOF'
-          import os, glob, re
-
-          for xml_path in glob.glob("app/src/main/res/**/*.xml", recursive=True):
-              with open(xml_path, "r", encoding="utf-8") as f:
-                  content = f.read()
-              new_content = content.replace("?attr/colorBackground", "?android:attr/colorBackground")
-              new_content = new_content.replace("@attr/colorBackground", "?android:attr/colorBackground")
-              new_content = new_content.replace('name="colorBackground"', 'name="android:colorBackground"')
-              new_content = re.sub(r'\s*app:itemActiveIndicatorEnabled="[^"]*"', '', new_content)
-              if new_content != content:
-                  with open(xml_path, "w", encoding="utf-8") as f:
-                      f.write(new_content)
-
-          os.makedirs("app/src/main/res/values", exist_ok=True)
-          with open("app/src/main/res/values/attrs_fix.xml", "w", encoding="utf-8") as f:
-              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <attr name="colorBackground" format="color" />\n</resources>\n')
-
-          main_act_path = "app/src/main/java/io/github/romanvht/byedpi/activities/MainActivity.kt"
-          if os.path.exists(main_act_path):
-              with open(main_act_path, "r", encoding="utf-8") as f:
-                  act_code = f.read()
-              act_code = re.sub(r'[\w\.]*R\.attr\.colorPrimary', 'android.R.attr.colorPrimary', act_code)
-              with open(main_act_path, "w", encoding="utf-8") as f:
-                  f.write(act_code)
-
-          path = "app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt"
-          if os.path.exists(path):
-              with open(path, "r", encoding="utf-8") as f:
-                  code = f.read()
-
-              code = re.sub(r'(?:context\??\.|this\.)?getPreferences\(\)', 'requireContext().getPreferences()', code)
-
-              if "fun showAppIconDialog" not in code:
-                  idx = code.rfind("}")
-                  dialog_code = """
-              private fun showAppIconDialog() {
-                  val ctx = requireContext()
-                  val pm = ctx.packageManager
-                  val pkg = ctx.packageName
-                  val pkgInfo = pm.getPackageInfo(
-                      pkg,
-                      android.content.pm.PackageManager.GET_ACTIVITIES or android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS
-                  )
-                  val aliases = (pkgInfo.activities ?: emptyArray())
-                      .filter { it.targetActivity != null }
-                      .map { it.name }
-                  if (aliases.isEmpty()) {
-                      android.widget.Toast.makeText(ctx, "Иконки не найдены в манифесте", android.widget.Toast.LENGTH_SHORT).show()
-                      return
-                  }
-                  val names = aliases.map { it.substringAfterLast(".") }.toTypedArray()
-                  androidx.appcompat.app.AlertDialog.Builder(ctx)
-                      .setTitle("Выбор иконки")
-                      .setItems(names) { _, which ->
-                          aliases.forEachIndexed { i, alias ->
-                              val state = if (i == which) {
-                                  android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                              } else {
-                                  android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                              }
-                              pm.setComponentEnabledSetting(
-                                  android.content.ComponentName(pkg, alias),
-                                  state,
-                                  android.content.pm.PackageManager.DONT_KILL_APP
-                              )
-                          }
-                      }
-                      .show()
-              }
-          """
-                  code = code[:idx] + dialog_code + "\n}"
-              with open(path, "w", encoding="utf-8") as f:
-                  f.write(code)
-          EOF
-
+          APP_DIR=$(dirname "$GRADLEW")
+          cd "$APP_DIR"
           chmod +x gradlew
-          ./gradlew assembleDebug --console=plain
+
+          if ! ./gradlew assembleDebug --stacktrace > build.log 2>&1; then
+            echo "=== ОШИБКИ КОМПИЛЯЦИИ ==="
+            grep -E "e: |error:" build.log | head -n 30 || true
+            echo "=== ФРАГМЕНТ MainSettingsFragment.kt (270-360) ==="
+            nl -ba app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt | sed -n '270,360p' || true
+            exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ByeByeDPI-mod
-          path: "**/app/build/outputs/apk/debug/*.apk"
+          name: byedpi-debug-apk
+          path: "**/build/outputs/apk/debug/*.apk" 
