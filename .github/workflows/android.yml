@@ -33,57 +33,51 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Fix Submodules, Code & Build APK
+      - name: Prepare sources & Build APK
         run: |
+          set -e
           set -o pipefail
+
           GRADLEW=$(find . -name "gradlew" | head -n 1)
           if [ -z "$GRADLEW" ]; then
             echo "Error: gradlew not found!"
             exit 1
           fi
+
           APP_DIR=$(dirname "$GRADLEW")
           cd "$APP_DIR"
           chmod +x gradlew
 
-          GH_HOST="https://github.com"
+          # 1. Скачиваем C/C++ сабмодули нужных версий
+          GH="https://github.com"
           if [ ! -f "app/src/main/cpp/byedpi/error.h" ]; then
             rm -rf app/src/main/cpp/byedpi
-            git clone --depth 1 "${GH_HOST}/hufrea/byedpi.git" app/src/main/cpp/byedpi
+            git clone "${GH}/hufrea/byedpi.git" app/src/main/cpp/byedpi
+            git -C app/src/main/cpp/byedpi checkout ba532298de7b28cfe854aea83d061369d13ca290
           fi
           if [ ! -f "app/src/main/jni/hev-socks5-tunnel/Makefile" ]; then
             rm -rf app/src/main/jni/hev-socks5-tunnel
-            git clone --depth 1 --recursive "${GH_HOST}/heiher/hev-socks5-tunnel.git" app/src/main/jni/hev-socks5-tunnel
+            git clone --recursive "${GH}/heiher/hev-socks5-tunnel.git" app/src/main/jni/hev-socks5-tunnel
+            git -C app/src/main/jni/hev-socks5-tunnel checkout 4d6c334dbfb68a79d1970c2744e62d09f71df12f
+            git -C app/src/main/jni/hev-socks5-tunnel submodule update --init --recursive
           fi
 
-          python3 - << 'EOF'
-          from pathlib import Path
-          import re
+          # 2. Точечная правка MainSettingsFragment.kt
+          TARGET="app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt"
+          if [ -f "$TARGET" ]; then
+            sed -i 's/AlertDialog\.Builder(context)/AlertDialog.Builder(requireContext())/g' "$TARGET"
+            sed -i 's/MaterialAlertDialogBuilder(context)/MaterialAlertDialogBuilder(requireContext())/g' "$TARGET"
+            sed -i 's/val pm = packageManager/val pm = requireContext().packageManager/g' "$TARGET"
+            sed -i 's/ComponentName(packageName/ComponentName(requireContext().packageName/g' "$TARGET"
+            sed -i 's/\$packageName/\${requireContext().packageName}/g' "$TARGET"
+          fi
 
-          target = Path("app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt")
-          if target.exists():
-              text = target.read_text(encoding="utf-8")
-              if "import androidx.core.content.edit" not in text:
-                  text = text.replace("import android.os.Bundle", "import android.os.Bundle\nimport androidx.core.content.edit")
-              text = text.replace("val requireContext().packageManager", "val pm")
-              text = text.replace("val requireContext().packageName", "val pkg")
-              text = re.sub(r'AlertDialog\.Builder\(\s*context\s*\)', 'AlertDialog.Builder(requireContext())', text)
-              text = re.sub(r'MaterialAlertDialogBuilder\(\s*context\s*\)', 'MaterialAlertDialogBuilder(requireContext())', text)
-              text = re.sub(r'=\s*packageManager\b', '= requireContext().packageManager', text)
-              text = re.sub(r'=\s*packageName\b', '= requireContext().packageName', text)
-              text = re.sub(r'ComponentName\(\s*packageName\b', 'ComponentName(requireContext().packageName', text)
-              text = text.replace('$packageName', '${requireContext().packageName}')
-              target.write_text(text, encoding="utf-8")
+          # 3. Правка XML-ресурсов
+          find app/src/main/res -name "*.xml" -exec sed -i 's/name="colorBackground"/name="android:colorBackground"/g' {} +
+          find app/src/main/res -name "*.xml" -exec sed -i 's/app:itemActiveIndicatorEnabled="false"/app:itemActiveIndicatorStyle="@null"/g' {} +
+          find app/src/main/res -name "*.xml" -exec sed -i 's/app:itemActiveIndicatorEnabled="true"//g' {} +
 
-          for xml_file in Path("app/src/main/res").rglob("*.xml"):
-              content = xml_file.read_text(encoding="utf-8")
-              orig = content
-              content = content.replace('name="colorBackground"', 'name="android:colorBackground"')
-              content = re.sub(r'\s*app:itemActiveIndicatorEnabled="false"', ' app:itemActiveIndicatorStyle="@null"', content)
-              content = re.sub(r'\s*app:itemActiveIndicatorEnabled="true"', '', content)
-              if content != orig:
-                  xml_file.write_text(content, encoding="utf-8")
-          EOF
-
+          # 4. Запуск сборки
           if ! ./gradlew assembleDebug --stacktrace > build.log 2>&1; then
             echo "=== ОШИБКИ СБОРКИ ==="
             grep -E "e: |error:|fatal error:" build.log | head -n 30 || true
