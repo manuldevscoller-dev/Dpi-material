@@ -33,7 +33,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build APK
+      - name: Fix MainSettingsFragment.kt & Build APK
         run: |
           set -o pipefail
           GRADLEW=$(find . -name "gradlew" | head -n 1)
@@ -45,11 +45,28 @@ jobs:
           cd "$APP_DIR"
           chmod +x gradlew
 
+          python3 - << 'EOF'
+          from pathlib import Path
+          import re
+
+          target = Path("app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt")
+          if target.exists():
+              text = target.read_text(encoding="utf-8")
+              if "import androidx.core.content.edit" not in text:
+                  text = text.replace("import android.os.Bundle", "import android.os.Bundle\nimport androidx.core.content.edit")
+              text = re.sub(r'\bAlertDialog\.Builder\(context\)', 'AlertDialog.Builder(requireContext())', text)
+              text = re.sub(r'\bMaterialAlertDialogBuilder\(context\)', 'MaterialAlertDialogBuilder(requireContext())', text)
+              text = re.sub(r'(?<!\.)\bpackageManager\b', 'requireContext().packageManager', text)
+              text = re.sub(r'(?<!\.)\bpackageName\b', 'requireContext().packageName', text)
+              text = re.sub(r'(\w+)\.putInt\(([^)]+)\)', r'\1.edit { putInt(\2) }', text)
+              target.write_text(text, encoding="utf-8")
+          EOF
+
           if ! ./gradlew assembleDebug --stacktrace > build.log 2>&1; then
             echo "=== ОШИБКИ КОМПИЛЯЦИИ ==="
             grep -E "e: |error:" build.log | head -n 30 || true
-            echo "=== ФРАГМЕНТ MainSettingsFragment.kt (270-360) ==="
-            nl -ba app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt | sed -n '270,360p' || true
+            echo "=== ФРАГМЕНТ MainSettingsFragment.kt (280-335) ==="
+            nl -ba app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt | sed -n '280,335p' || true
             exit 1
           fi
 
