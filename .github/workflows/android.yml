@@ -64,11 +64,14 @@ jobs:
               text = target.read_text(encoding="utf-8")
               if "import androidx.core.content.edit" not in text:
                   text = text.replace("import android.os.Bundle", "import android.os.Bundle\nimport androidx.core.content.edit")
+              text = text.replace("val requireContext().packageManager", "val pm")
+              text = text.replace("val requireContext().packageName", "val pkg")
               text = re.sub(r'AlertDialog\.Builder\(\s*context\s*\)', 'AlertDialog.Builder(requireContext())', text)
               text = re.sub(r'MaterialAlertDialogBuilder\(\s*context\s*\)', 'MaterialAlertDialogBuilder(requireContext())', text)
-              text = re.sub(r'(?<![.\w])\b(?!val\s+|var\s+)packageManager\b', 'requireContext().packageManager', text)
-              text = re.sub(r'(?<![.\w])\b(?!val\s+|var\s+)packageName\b', 'requireContext().packageName', text)
-              text = text.replace('$requireContext().packageName', '${requireContext().packageName}')
+              text = re.sub(r'=\s*packageManager\b', '= requireContext().packageManager', text)
+              text = re.sub(r'=\s*packageName\b', '= requireContext().packageName', text)
+              text = re.sub(r'ComponentName\(\s*packageName\b', 'ComponentName(requireContext().packageName', text)
+              text = text.replace('$packageName', '${requireContext().packageName}')
               target.write_text(text, encoding="utf-8")
 
           for xml_file in Path("app/src/main/res").rglob("*.xml"):
