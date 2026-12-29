@@ -62,11 +62,14 @@ jobs:
               text = text.replace('$requireContext().packageName', '${requireContext().packageName}')
               target.write_text(text, encoding="utf-8")
 
-          # 2. Правка attr/colorBackground -> android:colorBackground в res/values
+          # 2. Правка XML-ресурсов (colorBackground и itemActiveIndicatorEnabled)
           for xml_file in Path("app/src/main/res").rglob("*.xml"):
               content = xml_file.read_text(encoding="utf-8")
-              if 'name="colorBackground"' in content:
-                  content = content.replace('name="colorBackground"', 'name="android:colorBackground"')
+              orig = content
+              content = content.replace('name="colorBackground"', 'name="android:colorBackground"')
+              content = re.sub(r'\s*app:itemActiveIndicatorEnabled="false"', ' app:itemActiveIndicatorStyle="@null"', content)
+              content = re.sub(r'\s*app:itemActiveIndicatorEnabled="true"', '', content)
+              if content != orig:
                   xml_file.write_text(content, encoding="utf-8")
           EOF
 
