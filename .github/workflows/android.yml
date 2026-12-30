@@ -49,16 +49,18 @@ jobs:
           # 3. Удаляем неподдерживаемый атрибут itemActiveIndicatorEnabled из layout XML
           find app/src/main/res -name "*.xml" -exec sed -i '/itemActiveIndicatorEnabled/d' {} +
 
-          # 4. Подтягиваем C-сабмодули, если папки пустые
-          GH_BASE="https://github.com"
+          # 4. Скачиваем C-сабмодули, если папки пустые или отсутствуют
+          GH_BASE="https://github.com/"
 
-          if [ -d "app/src/main/cpp/byedpi" ] && [ -z "$(ls -A app/src/main/cpp/byedpi)" ]; then
+          if [ -z "$(ls -A app/src/main/cpp/byedpi 2>/dev/null)" ]; then
             rm -rf app/src/main/cpp/byedpi
+            mkdir -p app/src/main/cpp
             git clone --depth 1 "${GH_BASE}hufrea/byedpi.git" app/src/main/cpp/byedpi
           fi
 
-          if [ -d "app/src/main/cpp/hev-socks5-tunnel" ] && [ -z "$(ls -A app/src/main/cpp/hev-socks5-tunnel)" ]; then
+          if [ -z "$(ls -A app/src/main/cpp/hev-socks5-tunnel 2>/dev/null)" ]; then
             rm -rf app/src/main/cpp/hev-socks5-tunnel
+            mkdir -p app/src/main/cpp
             git clone --recursive --depth 1 "${GH_BASE}heiher/hev-socks5-tunnel.git" app/src/main/cpp/hev-socks5-tunnel
           fi
 
