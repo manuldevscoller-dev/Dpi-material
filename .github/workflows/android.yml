@@ -37,21 +37,21 @@ jobs:
           cd "$PROJECT_DIR"
           chmod +x ./gradlew
 
-          # Патчим app/build.gradle.kts: убираем конфликт java.net.URI и добавляем import java.net.URI
           if grep -q "java.net.URI" app/build.gradle.kts; then
-            sed -i '1i import java.net.URI' app/build.gradle.kts
             sed -i 's/java\.net\.URI/URI/g' app/build.gradle.kts
+            sed -i '1i import java.net.URI' app/build.gradle.kts
           fi
 
-          # Подтягиваем C-сабмодули, если папки пустые
+          GH_BASE="https://github.com"
+
           if [ -d "app/src/main/cpp/byedpi" ] && [ -z "$(ls -A app/src/main/cpp/byedpi)" ]; then
             rm -rf app/src/main/cpp/byedpi
-            git clone --depth 1 https://github.com app/src/main/cpp/byedpi
+            git clone --depth 1 "${GH_BASE}hufrea/byedpi.git" app/src/main/cpp/byedpi
           fi
 
           if [ -d "app/src/main/cpp/hev-socks5-tunnel" ] && [ -z "$(ls -A app/src/main/cpp/hev-socks5-tunnel)" ]; then
             rm -rf app/src/main/cpp/hev-socks5-tunnel
-            git clone --recursive --depth 1 https://github.com app/src/main/cpp/hev-socks5-tunnel
+            git clone --recursive --depth 1 "${GH_BASE}heiher/hev-socks5-tunnel.git" app/src/main/cpp/hev-socks5-tunnel
           fi
 
       - name: Set up JDK 17
