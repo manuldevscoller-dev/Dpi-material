@@ -20,7 +20,6 @@ jobs:
             echo "Распаковка $ZIP_FILE..."
             unzip -q -o "$ZIP_FILE" -d extracted_project
           else
-            echo "ZIP не найден, используем корень репозитория"
             mkdir -p extracted_project
             cp -r * extracted_project/ 2>/dev/null || true
           fi
@@ -35,13 +34,10 @@ jobs:
           fi
           PROJECT_DIR=$(dirname "$GRADLEW_PATH")
           echo "project_dir=$PROJECT_DIR" >> $GITHUB_OUTPUT
-          echo "Найдена директория проекта: $PROJECT_DIR"
 
           cd "$PROJECT_DIR"
           chmod +x ./gradlew
 
-          # Если папка byedpi или hev-socks5-tunnel пуста (обычно бывает при скачивании ZIP с GitHub),
-          # подтягиваем их напрямую из официальных репозиториев
           if [ -d "app/src/main/cpp/byedpi" ] && [ -z "$(ls -A app/src/main/cpp/byedpi)" ]; then
             rm -rf app/src/main/cpp/byedpi
             git clone --depth 1 https://github.com app/src/main/cpp/byedpi
@@ -65,7 +61,7 @@ jobs:
 
       - name: Build Debug APK
         working-directory: ${{ steps.paths.outputs.project_dir }}
-        run: ./gradlew assembleDebug --stacktrace
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK
         if: success()
