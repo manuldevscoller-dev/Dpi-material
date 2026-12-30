@@ -46,8 +46,11 @@ jobs:
           # 2. Фикс атрибута colorBackground -> android:colorBackground в XML-стилях
           find app/src/main/res -name "*.xml" -exec sed -i 's/name="colorBackground"/name="android:colorBackground"/g' {} +
 
-          # 3. Подтягиваем C-сабмодули, если папки пустые
-          GH_BASE="https://github.com/"
+          # 3. Удаляем неподдерживаемый атрибут itemActiveIndicatorEnabled из layout XML
+          find app/src/main/res -name "*.xml" -exec sed -i '/itemActiveIndicatorEnabled/d' {} +
+
+          # 4. Подтягиваем C-сабмодули, если папки пустые
+          GH_BASE="https://github.com"
 
           if [ -d "app/src/main/cpp/byedpi" ] && [ -z "$(ls -A app/src/main/cpp/byedpi)" ]; then
             rm -rf app/src/main/cpp/byedpi
