@@ -17,19 +17,18 @@ jobs:
         run: |
           ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           if [ -n "$ZIP_FILE" ]; then
-            echo "Распаковка $ZIP_FILE..."
             unzip -q -o "$ZIP_FILE" -d extracted_project
           else
             mkdir -p extracted_project
             cp -r * extracted_project/ 2>/dev/null || true
           fi
 
-      - name: Find project root & restore submodules
+      - name: Find project root, patch Gradle & restore submodules
         id: paths
         run: |
           GRADLEW_PATH=$(find extracted_project -name "gradlew" | head -n 1)
           if [ -z "$GRADLEW_PATH" ]; then
-            echo "Ошибка: gradlew не найден внутри архива!"
+            echo "gradlew not found!"
             exit 1
           fi
           PROJECT_DIR=$(dirname "$GRADLEW_PATH")
@@ -38,6 +37,13 @@ jobs:
           cd "$PROJECT_DIR"
           chmod +x ./gradlew
 
+          # Патчим app/build.gradle.kts: убираем конфликт java.net.URI и добавляем import java.net.URI
+          if grep -q "java.net.URI" app/build.gradle.kts; then
+            sed -i '1i import java.net.URI' app/build.gradle.kts
+            sed -i 's/java\.net\.URI/URI/g' app/build.gradle.kts
+          fi
+
+          # Подтягиваем C-сабмодули, если папки пустые
           if [ -d "app/src/main/cpp/byedpi" ] && [ -z "$(ls -A app/src/main/cpp/byedpi)" ]; then
             rm -rf app/src/main/cpp/byedpi
             git clone --depth 1 https://github.com app/src/main/cpp/byedpi
