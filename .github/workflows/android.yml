@@ -3,6 +3,8 @@ name: Build Android APK
 on:
   push:
     branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -10,82 +12,29 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout repository with submodules
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Unpack ZIP if present
-        run: |
-          find . -maxdepth 2 -name "*.zip" -exec unzip -q -o {} \;
-
-      - name: Setup Java 17
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
           java-version: '17'
-
-      - name: Setup Android NDK
-        uses: nttld/setup-ndk@v1
-        with:
-          ndk-version: r26d
+          distribution: 'temurin'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare sources & Build APK
-        run: |
-          set -e
-          set -o pipefail
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
 
-          GRADLEW=$(find . -name "gradlew" | head -n 1)
-          if [ -z "$GRADLEW" ]; then
-            echo "Error: gradlew not found!"
-            exit 1
-          fi
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --stacktrace
 
-          APP_DIR=$(dirname "$GRADLEW")
-          cd "$APP_DIR"
-          chmod +x gradlew
-
-          # 1. Скачиваем C/C++ сабмодули нужных версий
-          GH="https://github.com"
-          if [ ! -f "app/src/main/cpp/byedpi/error.h" ]; then
-            rm -rf app/src/main/cpp/byedpi
-            git clone "${GH}/hufrea/byedpi.git" app/src/main/cpp/byedpi
-            git -C app/src/main/cpp/byedpi checkout ba532298de7b28cfe854aea83d061369d13ca290
-          fi
-          if [ ! -f "app/src/main/jni/hev-socks5-tunnel/Makefile" ]; then
-            rm -rf app/src/main/jni/hev-socks5-tunnel
-            git clone --recursive "${GH}/heiher/hev-socks5-tunnel.git" app/src/main/jni/hev-socks5-tunnel
-            git -C app/src/main/jni/hev-socks5-tunnel checkout 4d6c334dbfb68a79d1970c2744e62d09f71df12f
-            git -C app/src/main/jni/hev-socks5-tunnel submodule update --init --recursive
-          fi
-
-          # 2. Точечная правка MainSettingsFragment.kt
-          TARGET="app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt"
-          if [ -f "$TARGET" ]; then
-            sed -i 's/AlertDialog\.Builder(context)/AlertDialog.Builder(requireContext())/g' "$TARGET"
-            sed -i 's/MaterialAlertDialogBuilder(context)/MaterialAlertDialogBuilder(requireContext())/g' "$TARGET"
-            sed -i 's/val pm = packageManager/val pm = requireContext().packageManager/g' "$TARGET"
-            sed -i 's/ComponentName(packageName/ComponentName(requireContext().packageName/g' "$TARGET"
-            sed -i 's/\$packageName/\${requireContext().packageName}/g' "$TARGET"
-          fi
-
-          # 3. Правка XML-ресурсов
-          find app/src/main/res -name "*.xml" -exec sed -i 's/name="colorBackground"/name="android:colorBackground"/g' {} +
-          find app/src/main/res -name "*.xml" -exec sed -i 's/app:itemActiveIndicatorEnabled="false"/app:itemActiveIndicatorStyle="@null"/g' {} +
-          find app/src/main/res -name "*.xml" -exec sed -i 's/app:itemActiveIndicatorEnabled="true"//g' {} +
-
-          # 4. Запуск сборки
-          if ! ./gradlew assembleDebug --stacktrace > build.log 2>&1; then
-            echo "=== ОШИБКИ СБОРКИ ==="
-            grep -E "e: |error:|fatal error:" build.log | head -n 30 || true
-            exit 1
-          fi
-
-      - name: Upload APK
+      - name: Upload Debug APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: byedpi-debug-apk
-          path: "**/build/outputs/apk/debug/*.apk" 
+          name: app-debug
+          path: app/build/outputs/apk/debug/*.apk
