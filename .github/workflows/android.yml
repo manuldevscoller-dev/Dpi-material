@@ -23,7 +23,7 @@ jobs:
             cp -r * extracted_project/ 2>/dev/null || true
           fi
 
-      - name: Find project root, patch Gradle & restore submodules
+      - name: Find project root, patch files & restore submodules
         id: paths
         run: |
           GRADLEW_PATH=$(find extracted_project -name "gradlew" | head -n 1)
@@ -37,12 +37,17 @@ jobs:
           cd "$PROJECT_DIR"
           chmod +x ./gradlew
 
+          # 1. Фикс java.net.URI в app/build.gradle.kts
           if grep -q "java.net.URI" app/build.gradle.kts; then
             sed -i 's/java\.net\.URI/URI/g' app/build.gradle.kts
             sed -i '1i import java.net.URI' app/build.gradle.kts
           fi
 
-          GH_BASE="https://github.com"
+          # 2. Фикс атрибута colorBackground -> android:colorBackground в XML-стилях
+          find app/src/main/res -name "*.xml" -exec sed -i 's/name="colorBackground"/name="android:colorBackground"/g' {} +
+
+          # 3. Подтягиваем C-сабмодули, если папки пустые
+          GH_BASE="https://github.com/"
 
           if [ -d "app/src/main/cpp/byedpi" ] && [ -z "$(ls -A app/src/main/cpp/byedpi)" ]; then
             rm -rf app/src/main/cpp/byedpi
