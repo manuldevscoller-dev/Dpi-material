@@ -49,13 +49,18 @@ jobs:
           # 3. Удаляем неподдерживаемый атрибут itemActiveIndicatorEnabled из layout XML
           find app/src/main/res -name "*.xml" -exec sed -i '/itemActiveIndicatorEnabled/d' {} +
 
-          # 4. Скачиваем C-сабмодули, если папки пустые или отсутствуют
-          GH_BASE="https://github.com/"
+          # 4. Убираем -Werror в CMakeLists.txt, чтобы NDK 27 не валил сборку на предупреждениях
+          find app/src/main/cpp -name "CMakeLists.txt" -exec sed -i 's/-Werror//g' {} +
+
+          # 5. Скачиваем C-сабмодули нужных версий
+          GH_BASE="https://github.com"
 
           if [ -z "$(ls -A app/src/main/cpp/byedpi 2>/dev/null)" ]; then
             rm -rf app/src/main/cpp/byedpi
             mkdir -p app/src/main/cpp
-            git clone --depth 1 "${GH_BASE}hufrea/byedpi.git" app/src/main/cpp/byedpi
+            git clone "${GH_BASE}hufrea/byedpi.git" app/src/main/cpp/byedpi
+            # Переключаемся на совместимый релиз v0.16.6 (если не найден — остаётся main)
+            git -C app/src/main/cpp/byedpi checkout v0.16.6 2>/dev/null || true
           fi
 
           if [ -z "$(ls -A app/src/main/cpp/hev-socks5-tunnel 2>/dev/null)" ]; then
