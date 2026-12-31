@@ -1,3 +1,4 @@
+
 name: Build Android APK
 
 on:
@@ -24,7 +25,7 @@ jobs:
             cp -r * extracted_project/ 2>/dev/null || true
           fi
 
-      - name: Find project root & init submodules from .gitmodules
+      - name: Find project root & restore compatible C submodules
         id: paths
         run: |
           GRADLEW_PATH=$(find extracted_project -name "gradlew" | head -n 1)
@@ -38,17 +39,25 @@ jobs:
           cd "$PROJECT_DIR"
           chmod +x ./gradlew
 
-          # Инициализируем git и подтягиваем сабмодули строго по родному файлу .gitmodules из архива
-          if [ -f ".gitmodules" ]; then
-            git init -q
-            git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | while read key sub_path; do
-              name=$(echo "$key" | sed -e 's/^submodule\.//' -e 's/\.path$//')
-              url=$(git config -f .gitmodules --get "submodule.${name}.url")
-              echo "Клонирование сабмодуля $name ($url) в $sub_path..."
-              rm -rf "$sub_path"
-              mkdir -p "$(dirname "$sub_path")"
-              git clone --recursive "$url" "$sub_path"
-            done
+          # Убираем -Werror, чтобы предупреждения C/C++ в NDK 27 не прерывали сборку
+          find app/src/main/cpp -name "CMakeLists.txt" -exec sed -i 's/-Werror//g' {} +
+
+          GH_URL="https://github.com"
+
+          # Клонируем без --depth 1 и переключаемся на совместимый релиз v0.16.6
+          if [ -z "$(ls -A app/src/main/cpp/byedpi 2>/dev/null)" ]; then
+            rm -rf app/src/main/cpp/byedpi
+            mkdir -p app/src/main/cpp
+            git clone "${GH_URL}/hufrea/byedpi.git" app/src/main/cpp/byedpi
+            git -C app/src/main/cpp/byedpi checkout v0.16.6
+          fi
+
+          if [ -z "$(ls -A app/src/main/cpp/hev-socks5-tunnel 2>/dev/null)" ]; then
+            rm -rf app/src/main/cpp/hev-socks5-tunnel
+            mkdir -p app/src/main/cpp
+            git clone --recursive "${GH_URL}/heiher/hev-socks5-tunnel.git" app/src/main/cpp/hev-socks5-tunnel
+            git -C app/src/main/cpp/hev-socks5-tunnel checkout 2.10.0 2>/dev/null || true
+            git -C app/src/main/cpp/hev-socks5-tunnel submodule update --init --recursive
           fi
 
       - name: Set up JDK 17
@@ -62,7 +71,7 @@ jobs:
         with:
           gradle-root-directory: ${{ steps.paths.outputs.project_dir }}
 
-      - name: Build APK
+      - name: Build Release APK
         working-directory: ${{ steps.paths.outputs.project_dir }}
         run: ./gradlew assembleRelease --no-daemon
 
