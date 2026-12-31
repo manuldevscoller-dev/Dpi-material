@@ -1,4 +1,3 @@
-
 name: Build Android APK
 
 on:
@@ -25,7 +24,7 @@ jobs:
             cp -r * extracted_project/ 2>/dev/null || true
           fi
 
-      - name: Find project root & restore compatible C submodules
+      - name: Find project root, fix XML & restore C submodules
         id: paths
         run: |
           GRADLEW_PATH=$(find extracted_project -name "gradlew" | head -n 1)
@@ -39,12 +38,16 @@ jobs:
           cd "$PROJECT_DIR"
           chmod +x ./gradlew
 
-          # Убираем -Werror, чтобы предупреждения C/C++ в NDK 27 не прерывали сборку
+          # 1. Фикс XML-ресурсов (colorBackground и itemActiveIndicatorEnabled)
+          find app/src/main/res -name "*.xml" -exec sed -i 's/name="colorBackground"/name="android:colorBackground"/g' {} +
+          find app/src/main/res -name "*.xml" -exec sed -i '/itemActiveIndicatorEnabled/d' {} +
+
+          # 2. Убираем -Werror в CMakeLists.txt
           find app/src/main/cpp -name "CMakeLists.txt" -exec sed -i 's/-Werror//g' {} +
 
+          # 3. Скачиваем совместимые версии C-сабмодулей
           GH_URL="https://github.com"
 
-          # Клонируем без --depth 1 и переключаемся на совместимый релиз v0.16.6
           if [ -z "$(ls -A app/src/main/cpp/byedpi 2>/dev/null)" ]; then
             rm -rf app/src/main/cpp/byedpi
             mkdir -p app/src/main/cpp
