@@ -24,7 +24,7 @@ jobs:
             cp -r * extracted_project/ 2>/dev/null || true
           fi
 
-      - name: Find project root & restore C submodules
+      - name: Find project root & init submodules from .gitmodules
         id: paths
         run: |
           GRADLEW_PATH=$(find extracted_project -name "gradlew" | head -n 1)
@@ -38,29 +38,17 @@ jobs:
           cd "$PROJECT_DIR"
           chmod +x ./gradlew
 
-          # Подстраховка для XML-ресурсов (если в новом архиве остались те же атрибуты)
-          find app/src/main/res -name "*.xml" -exec sed -i 's/name="colorBackground"/name="android:colorBackground"/g' {} +
-          find app/src/main/res -name "*.xml" -exec sed -i '/itemActiveIndicatorEnabled/d' {} +
-
-          # Отключаем -Werror для NDK, чтобы предупреждения не ломали сборку C-кода
-          find app/src/main/cpp -name "CMakeLists.txt" -exec sed -i 's/-Werror//g' {} +
-
-          # Скачиваем нативные C-сабмодули, так как в ZIP-архиве их папки пустые
-          GH_URL="https://github.com"
-
-          if [ -z "$(ls -A app/src/main/cpp/byedpi 2>/dev/null)" ]; then
-            rm -rf app/src/main/cpp/byedpi
-            mkdir -p app/src/main/cpp
-            git clone "${GH_URL}/hufrea/byedpi.git" app/src/main/cpp/byedpi
-            git -C app/src/main/cpp/byedpi checkout ba532298de7b28cfe854aea83d061369d13ca290 || true
-          fi
-
-          if [ -z "$(ls -A app/src/main/cpp/hev-socks5-tunnel 2>/dev/null)" ]; then
-            rm -rf app/src/main/cpp/hev-socks5-tunnel
-            mkdir -p app/src/main/cpp
-            git clone "${GH_URL}/heiher/hev-socks5-tunnel.git" app/src/main/cpp/hev-socks5-tunnel
-            git -C app/src/main/cpp/hev-socks5-tunnel checkout 4d6c334dbfb68a79d1970c2744e62d09f71df12f || true
-            git -C app/src/main/cpp/hev-socks5-tunnel submodule update --init --recursive
+          # Инициализируем git и подтягиваем сабмодули строго по родному файлу .gitmodules из архива
+          if [ -f ".gitmodules" ]; then
+            git init -q
+            git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | while read key sub_path; do
+              name=$(echo "$key" | sed -e 's/^submodule\.//' -e 's/\.path$//')
+              url=$(git config -f .gitmodules --get "submodule.${name}.url")
+              echo "Клонирование сабмодуля $name ($url) в $sub_path..."
+              rm -rf "$sub_path"
+              mkdir -p "$(dirname "$sub_path")"
+              git clone --recursive "$url" "$sub_path"
+            done
           fi
 
       - name: Set up JDK 17
@@ -74,14 +62,13 @@ jobs:
         with:
           gradle-root-directory: ${{ steps.paths.outputs.project_dir }}
 
-      - name: Build Debug APK
+      - name: Build APK
         working-directory: ${{ steps.paths.outputs.project_dir }}
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleRelease --no-daemon
 
       - name: Upload APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: Dpi-material-debug
-          path: ${{ steps.paths.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk 
-          
+          name: DPI-You-1.8.6
+          path: ${{ steps.paths.outputs.project_dir }}/app/build/outputs/apk/**/*.apk 
