@@ -17,18 +17,19 @@ jobs:
         run: |
           ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           if [ -n "$ZIP_FILE" ]; then
+            echo "Распаковка $ZIP_FILE..."
             unzip -q -o "$ZIP_FILE" -d extracted_project
           else
             mkdir -p extracted_project
             cp -r * extracted_project/ 2>/dev/null || true
           fi
 
-      - name: Find project root, patch files & restore submodules
+      - name: Find project root & restore C submodules
         id: paths
         run: |
           GRADLEW_PATH=$(find extracted_project -name "gradlew" | head -n 1)
           if [ -z "$GRADLEW_PATH" ]; then
-            echo "gradlew not found!"
+            echo "Ошибка: gradlew не найден!"
             exit 1
           fi
           PROJECT_DIR=$(dirname "$GRADLEW_PATH")
@@ -37,35 +38,27 @@ jobs:
           cd "$PROJECT_DIR"
           chmod +x ./gradlew
 
-          # 1. Фикс java.net.URI в app/build.gradle.kts
-          if grep -q "java.net.URI" app/build.gradle.kts; then
-            sed -i 's/java\.net\.URI/URI/g' app/build.gradle.kts
-            sed -i '1i import java.net.URI' app/build.gradle.kts
-          fi
-
-          # 2. Фикс атрибута colorBackground -> android:colorBackground в XML-стилях
+          # Подстраховка для XML-ресурсов (если в новом архиве остались те же атрибуты)
           find app/src/main/res -name "*.xml" -exec sed -i 's/name="colorBackground"/name="android:colorBackground"/g' {} +
-
-          # 3. Удаляем неподдерживаемый атрибут itemActiveIndicatorEnabled из layout XML
           find app/src/main/res -name "*.xml" -exec sed -i '/itemActiveIndicatorEnabled/d' {} +
 
-          # 4. Убираем -Werror в CMakeLists.txt
+          # Отключаем -Werror для NDK, чтобы предупреждения не ломали сборку C-кода
           find app/src/main/cpp -name "CMakeLists.txt" -exec sed -i 's/-Werror//g' {} +
 
-          # 5. Скачиваем C-сабмодули нужных коммитов (со слэшем после github.com)
-          GH_BASE="https://github.com"
+          # Скачиваем нативные C-сабмодули, так как в ZIP-архиве их папки пустые
+          GH_URL="https://github.com"
 
           if [ -z "$(ls -A app/src/main/cpp/byedpi 2>/dev/null)" ]; then
             rm -rf app/src/main/cpp/byedpi
             mkdir -p app/src/main/cpp
-            git clone "${GH_BASE}/hufrea/byedpi.git" app/src/main/cpp/byedpi
+            git clone "${GH_URL}/hufrea/byedpi.git" app/src/main/cpp/byedpi
             git -C app/src/main/cpp/byedpi checkout ba532298de7b28cfe854aea83d061369d13ca290 || true
           fi
 
           if [ -z "$(ls -A app/src/main/cpp/hev-socks5-tunnel 2>/dev/null)" ]; then
             rm -rf app/src/main/cpp/hev-socks5-tunnel
             mkdir -p app/src/main/cpp
-            git clone "${GH_BASE}/heiher/hev-socks5-tunnel.git" app/src/main/cpp/hev-socks5-tunnel
+            git clone "${GH_URL}/heiher/hev-socks5-tunnel.git" app/src/main/cpp/hev-socks5-tunnel
             git -C app/src/main/cpp/hev-socks5-tunnel checkout 4d6c334dbfb68a79d1970c2744e62d09f71df12f || true
             git -C app/src/main/cpp/hev-socks5-tunnel submodule update --init --recursive
           fi
@@ -90,4 +83,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Dpi-material-debug
-          path: ${{ steps.paths.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk
+          path: ${{ steps.paths.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk 
+          
